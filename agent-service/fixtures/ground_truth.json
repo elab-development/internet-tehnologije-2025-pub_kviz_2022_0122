@@ -1,0 +1,64 @@
+[
+  {
+    "type": "RISING",
+    "team": "T2",
+    "season": "S2",
+    "events": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8
+    ],
+    "opis": "Zoki i ekipa su u usponu tokom cele 2. sezone"
+  },
+  {
+    "type": "FORM_DROP",
+    "team": "T3",
+    "season": "S2",
+    "events": [
+      6,
+      7,
+      8
+    ],
+    "opis": "Maxbet je u padu forme u poslednja 3 kola 2. sezone"
+  },
+  {
+    "type": "SURPRISE_POS",
+    "team": "T5",
+    "season": "S2",
+    "events": [
+      5
+    ],
+    "opis": "Team Cacak je u 5. kolu 2. sezone imao neočekivano dobar rezultat"
+  },
+  {
+    "type": "SPECIALIST",
+    "team": "T4",
+    "category": "Sport",
+    "opis": "Team Priboj je specijalista za sport"
+  },
+  {
+    "type": "WEAK_CATEGORY",
+    "team": "T4",
+    "category": "Muzika",
+    "opis": "Team Priboj je slab u muzici"
+  },
+  {
+    "type": "NEWCOMER",
+    "team": "T6",
+    "season": "S2",
+    "events": [
+      1
+    ],
+    "opis": "Kviz Majstori igraju prvi put u 2. sezoni"
+  },
+  {
+    "type": "STABLE",
+    "team": "T1",
+    "opis": "Beogradski Fantom je stabilan, bez trenda"
+  }
+]
