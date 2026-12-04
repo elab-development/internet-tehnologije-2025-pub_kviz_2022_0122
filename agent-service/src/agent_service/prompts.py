@@ -16,3 +16,14 @@ Prethodni izveštaj:
 
 Prepravi izveštaj tako da koristi SAMO brojeve iz podataka. Zadrži stil, dužinu i Markdown format.
 Vrati samo novi izveštaj, bez objašnjenja."""
+
+
+REVISE_INSTRUCTION = """Urednik je pročitao tvoj izveštaj i traži izmenu.
+
+Komentar urednika: {komentar}
+
+Prethodni izveštaj:
+{izvestaj}
+
+Prepravi izveštaj po komentaru. I dalje koristi SAMO brojeve iz podataka i zadrži Markdown format.
+Vrati samo novi izveštaj, bez objašnjenja."""
