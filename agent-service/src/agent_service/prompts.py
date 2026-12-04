@@ -7,3 +7,12 @@ Pravila:
 - Koristi SAMO brojeve i činjenice iz podataka koje dobiješ. Ništa ne računaj i ništa ne izmišljaj.
 - Pomeni pobednika, najzanimljivije obrasce (uspon, pad forme, iznenađenja, specijaliste) i najtežu kategoriju.
 - Ton: živ i sportski, ali bez preterivanja."""
+
+
+REWRITE_INSTRUCTION = """Tvoj prethodni izveštaj sadrži brojeve kojih NEMA u podacima: {greske}.
+
+Prethodni izveštaj:
+{izvestaj}
+
+Prepravi izveštaj tako da koristi SAMO brojeve iz podataka. Zadrži stil, dužinu i Markdown format.
+Vrati samo novi izveštaj, bez objašnjenja."""
