@@ -17,6 +17,8 @@ from .llm import get_model
 
 def ispisi(p: dict) -> None:
     print(p["general_report"] or "(još nema izveštaja)")
+    for tim, tekst in p["team_reports"].items():
+        print(f"\n### Izveštaj za tim {tim}\n{tekst}")
     print(f"\n--- {p['event_key']} | status: {p['status']} | prepravki: {p['retries']}"
           f" | greške: {p['errors'] or 'nema'}")
     if p["waiting_for_review"]:

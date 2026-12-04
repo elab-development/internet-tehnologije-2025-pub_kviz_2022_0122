@@ -36,3 +36,25 @@ def event_view(metrics: dict) -> str:
             red += "; obrasci: " + ", ".join(FLAG_OPIS[f] for f in t["flags"])
         linije.append(red)
     return "\n".join(linije)
+
+
+def team_view(metrics: dict, team_key: str) -> str:
+    """Pregled JEDNOG tima za njegov lični izveštaj — model ne vidi ostale timove."""
+    e = metrics["event"]
+    t = metrics["teams"][team_key]
+    linije = [
+        f"Tim: {t['name']}",
+        f"Kolo: {e['name']} (pobednik kola: {e['winner']}, timova: {e['teams_played']})",
+        f"Plasman: {t['rank']}. mesto, {t['points']} poena od mogućih 60",
+    ]
+    if t["diff_vs_avg"] is not None:
+        linije.append(f"Prosek tima u ranijim kolima sezone: {t['season_avg_before']} "
+                      f"(ovo kolo {t['diff_vs_avg']:+})")
+    linije.append(f"Trend: {t['trend']:+} poena po kolu; odigranih kola u sezoni: {t['events_played']}")
+    linije.append("Poeni po rundama u ovom kolu: "
+                  + ", ".join(f"{c} {p}" for c, p in t["rounds"].items()))
+    linije.append(f"Najbolja kategorija u sezoni: {t['best_category']} (prosek {t['category_avg'][t['best_category']]}), "
+                  f"najslabija: {t['worst_category']} (prosek {t['category_avg'][t['worst_category']]})")
+    if t["flags"]:
+        linije.append("Obrasci: " + ", ".join(FLAG_OPIS[f] for f in t["flags"]))
+    return "\n".join(linije)
