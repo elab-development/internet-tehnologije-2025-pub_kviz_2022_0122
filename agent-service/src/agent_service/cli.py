@@ -16,16 +16,20 @@ from .llm import get_model
 
 
 def ispisi(p: dict) -> None:
-    print(f"Alati koje je analitičar pozvao: {p['tool_calls'] or 'nijedan'}")
-    print("Uvidi:")
+    st = p["stats"]
+    print(f"Alati koje je analitičar pozvao: {st['tool_calls'] or 'nijedan'}")
+    print(f"Uvidi ({st['insights_source']}):")
     for u in p["insights"]:
         print(f"  [{u['vaznost']}] {u['tim']} – {u['tip']}: {u['opis']}")
     print()
     print(p["general_report"] or "(još nema izveštaja)")
     for tim, tekst in p["team_reports"].items():
         print(f"\n### Izveštaj za tim {tim}\n{tekst}")
-    print(f"\n--- {p['event_key']} | status: {p['status']} | prepravki: {p['retries']}"
-          f" | greške: {p['errors'] or 'nema'}")
+    ukupno = sum(t["seconds"] for t in st["timings"])
+    print(f"\n--- {p['event_key']} | status: {p['status']} | prepravki: {st['retries']}"
+          f" | problemi po krugu provere: {st['issue_log']} | zbir trajanja čvorova {ukupno:.1f} s")
+    if p["errors"]:
+        print(f"Preostali problemi: {p['errors']}")
     if p["waiting_for_review"]:
         print("⏸  Čeka odluku:  nastavi <kolo> odobri | izmeni \"komentar\" | odbij")
 

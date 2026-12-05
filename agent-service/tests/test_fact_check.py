@@ -13,3 +13,13 @@ def test_zaokruzivanje_i_apsolutna_vrednost_su_dozvoljeni():
 
 def test_izmisljen_broj_je_greska():
     assert fact_check("Team Cacak je osvojio 47 poena.", IZVOR) == ["47"]
+
+
+def test_datumi_se_ne_proveravaju():
+    assert fact_check("Kolo je odigrano 2026-08-29, odnosno 29.08.2026.", IZVOR) == []
+
+
+def test_broj_iz_rezultata_alata_je_dozvoljen():
+    alat = '{"prethodna_sezona_prosek": 27.13}'
+    assert fact_check("Prošle sezone prosek je bio 27,13.", IZVOR) == ["27.13"]
+    assert fact_check("Prošle sezone prosek je bio 27,13.", IZVOR, alat) == []

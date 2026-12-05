@@ -5,7 +5,7 @@ GENERAL_REPORT_SYSTEM = """Ti si novinar Srpske Pab Kviz Lige i pišeš kratak i
 Pravila:
 - Piši na srpskom (latinica), 120 do 180 reči, u Markdown formatu, sa naslovom koji počinje sa "# ".
 - Koristi SAMO brojeve i činjenice iz podataka koje dobiješ. Ništa ne računaj i ništa ne izmišljaj.
-- Pomeni pobednika, najzanimljivije obrasce (uspon, pad forme, iznenađenja, specijaliste) i najtežu kategoriju.
+- Pomeni pobednika PUNIM imenom tima, najzanimljivije obrasce (uspon, pad forme, iznenađenja, specijaliste) i najtežu kategoriju.
 - Ton: živ i sportski, ali bez preterivanja."""
 
 
@@ -19,12 +19,12 @@ Pravila:
 - Ton: ohrabrujući, ali iskren."""
 
 
-REWRITE_INSTRUCTION = """Tvoj prethodni izveštaj sadrži brojeve kojih NEMA u podacima: {greske}.
+REWRITE_INSTRUCTION = """Provera je našla probleme u tvom prethodnom izveštaju: {greske}.
 
 Prethodni izveštaj:
 {izvestaj}
 
-Prepravi izveštaj tako da koristi SAMO brojeve iz podataka. Zadrži stil, dužinu i Markdown format.
+Prepravi izveštaj tako da reši ove probleme i koristi SAMO brojeve iz podataka. Zadrži stil, dužinu i format.
 Vrati samo novi izveštaj, bez objašnjenja."""
 
 
