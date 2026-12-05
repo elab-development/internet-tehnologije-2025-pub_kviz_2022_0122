@@ -36,3 +36,22 @@ class FileDataClient:
             "history": history,
             "returning_teams": returning,
         }
+    def get_team_history(self, team_key: str, until_event_key: str) -> dict:
+        """Ukupni poeni tima po kolima: tekuća sezona (do zadatog kola) i cela prethodna sezona."""
+        L = self.league
+        ev = next(e for e in L["events"] if e["key"] == until_event_key)
+        seasons = [s["key"] for s in L["seasons"]]
+        i = seasons.index(ev["season"])
+        prethodna = seasons[i - 1] if i > 0 else None
+
+        def niz(sezona: str, do_kola: int | None = None) -> list[dict]:
+            return [{"event": e["key"], "points": sum(r["points"])}
+                    for e in L["events"]
+                    if e["season"] == sezona and (do_kola is None or e["number"] <= do_kola)
+                    for r in e["results"] if r["team"] == team_key]
+
+        return {
+            "team": team_key,
+            "current_season": niz(ev["season"], ev["number"]),
+            "previous_season": niz(prethodna) if prethodna else [],
+        }

@@ -15,8 +15,8 @@ FLAG_OPIS = {
 }
 
 
-def event_view(metrics: dict) -> str:
-    """Tekstualni pregled celog kola za opšti izveštaj."""
+def event_view(metrics: dict, insights: list[dict] | None = None) -> str:
+    """Tekstualni pregled celog kola za opšti izveštaj (i, ako postoje, uvidi analitičara)."""
     e = metrics["event"]
     linije = [
         f"Kolo: {e['name']} (sezona {e['season']}, kolo {e['number']})",
@@ -35,10 +35,14 @@ def event_view(metrics: dict) -> str:
         if t["flags"]:
             red += "; obrasci: " + ", ".join(FLAG_OPIS[f] for f in t["flags"])
         linije.append(red)
+    if insights:
+        linije += ["", "Ključni uvidi analitičara (po važnosti):"]
+        for u in sorted(insights, key=lambda u: -u["vaznost"]):
+            linije.append(f"- {u['tim']}: {u['opis']}")
     return "\n".join(linije)
 
 
-def team_view(metrics: dict, team_key: str) -> str:
+def team_view(metrics: dict, team_key: str, insights: list[dict] | None = None) -> str:
     """Pregled JEDNOG tima za njegov lični izveštaj — model ne vidi ostale timove."""
     e = metrics["event"]
     t = metrics["teams"][team_key]
@@ -57,4 +61,7 @@ def team_view(metrics: dict, team_key: str) -> str:
                   f"najslabija: {t['worst_category']} (prosek {t['category_avg'][t['worst_category']]})")
     if t["flags"]:
         linije.append("Obrasci: " + ", ".join(FLAG_OPIS[f] for f in t["flags"]))
+    za_tim = [u for u in insights or [] if u["tim"] == t["name"]]
+    if za_tim:
+        linije.append("Uvidi analitičara: " + " ".join(u["opis"] for u in za_tim))
     return "\n".join(linije)

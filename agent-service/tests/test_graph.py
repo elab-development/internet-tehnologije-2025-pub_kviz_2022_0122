@@ -2,7 +2,8 @@ from langchain_core.messages import AIMessage
 from langgraph.checkpoint.memory import InMemorySaver
 
 from agent_service.data_client import FileDataClient
-from agent_service.graph import MAX_RETRIES, build_graph, resume_run, sqlite_checkpointer, start_run
+from agent_service.graph import MAX_RETRIES, MAX_TOOL_ROUNDS, build_graph, resume_run, sqlite_checkpointer, start_run
+from agent_service.schemas import Analiza, Uvid
 
 TACNO = "# Kolo\nMaxbet je pobedio sa 46 poena."
 POGRESNO = "# Kolo\nMaxbet je pobedio sa 99 poena."
@@ -13,14 +14,35 @@ class LazniModel:
     """Lažni model koji bira odgovor po SADRŽAJU poruka, a ne po redosledu poziva.
     Potrebno je jer se izveštaji timova pišu paralelno, pa redosled poziva nije unapred poznat."""
 
-    def __init__(self, opsti=(TACNO,), tim=lambda tekst: TIM_OK, izmena="# Kolo (kraće)\nMaxbet 46."):
+    def __init__(self, opsti=(TACNO,), tim=lambda tekst: TIM_OK, izmena="# Kolo (kraće)\nMaxbet 46.",
+                 alati=()):
         self.opsti = list(opsti)        # redom: prva verzija, pa prepravke opšteg izveštaja
         self.tim = tim                  # funkcija: tekst poruke → izveštaj tima
         self.izmena = izmena            # odgovor na komentar urednika
+        self.alati = list(alati)        # redom: pozivi alata koje "analitičar" traži pre beleški
         self.pozivi_tim = 0
 
+    # analitičar: bind_tools/with_structured_output kao kod pravog modela
+    def bind_tools(self, tools):
+        return self
+
+    def with_structured_output(self, schema):
+        lazni = self
+
+        class Struktura:
+            def invoke(self, poruke):
+                lazni.beleske = poruke[-1].content
+                return Analiza(uvidi=[Uvid(tim="Team Cacak", tip="SURPRISE_POS", vaznost=5,
+                                           opis="Team Cacak je osvojio 44 poena.")])
+        return Struktura()
+
     def invoke(self, poruke):
-        sistem, ulaz = poruke[0].content, "\n".join(p.content for p in poruke[1:])
+        sistem, ulaz = poruke[0].content, "\n".join(str(p.content) for p in poruke[1:])
+        if "analitičar Srpske" in sistem:
+            if self.alati:
+                ime, args = self.alati.pop(0)
+                return AIMessage("", tool_calls=[{"name": ime, "args": args, "id": f"poziv-{len(self.alati)}"}])
+            return AIMessage("Beleške: Team Cacak — neočekivano dobar rezultat (44 poena).")
         if "Urednik je pročitao" in ulaz:
             return AIMessage(self.izmena)
         if "JEDAN tim" in sistem:
@@ -105,3 +127,35 @@ def test_stanje_prezivljava_restart(tmp_path):
     novi = graf(LazniModel(opsti=["NE SME DA SE POZOVE"]), checkpointer=sqlite_checkpointer(baza))
     p = resume_run(novi, "S2K5", "odobri")
     assert p["status"] == "PUBLISHED" and "46" in p["general_report"] and len(p["team_reports"]) == 6
+
+
+# ---------- S7: analitičar sa alatima i structured output ----------
+def test_analiticar_bez_alata_daje_uvide():
+    p = start_run(graf(), "S2K5")
+    assert p["tool_calls"] == []
+    assert p["insights"][0]["tim"] == "Team Cacak" and p["insights"][0]["tip"] == "SURPRISE_POS"
+
+
+def test_analiticar_sam_poziva_alat():
+    model = LazniModel(alati=[("get_team_history", {"team_name": "Team Cacak"})])
+    g = graf(model)
+    p = start_run(g, "S2K5")
+    assert p["tool_calls"] == ["get_team_history"]
+    poruke = g.get_state({"configurable": {"thread_id": "S2K5"}}).values["messages"]
+    assert any(m.type == "tool" and "prethodna_sezona_prosek" in m.content for m in poruke)
+
+
+def test_broj_krugova_alata_je_ogranicen():
+    model = LazniModel(alati=[("get_category_ranking", {"category": "Sport"})] * 10)
+    p = start_run(graf(model), "S2K5")
+    assert len(p["tool_calls"]) == MAX_TOOL_ROUNDS + 1       # 4. zahtev se više ne izvršava
+    assert p["insights"]                                     # graf je ipak nastavio dalje
+
+
+def test_uvidi_stizu_do_izvestaja_tima():
+    vidjeno = []
+    def tim(ulaz):
+        vidjeno.append(ulaz)
+        return TIM_OK
+    start_run(graf(LazniModel(tim=tim)), "S2K5")
+    assert any("Team Cacak" in v and "Uvidi analitičara" in v for v in vidjeno)

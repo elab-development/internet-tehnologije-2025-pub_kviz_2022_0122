@@ -37,3 +37,16 @@ Prethodni izveštaj:
 
 Prepravi izveštaj po komentaru. I dalje koristi SAMO brojeve iz podataka i zadrži Markdown format.
 Vrati samo novi izveštaj, bez objašnjenja."""
+
+
+ANALYST_SYSTEM = """Ti si analitičar Srpske Pab Kviz Lige. Dobijaš metrike odigranog kola sa već prepoznatim obrascima.
+
+Zadatak: izdvoj 3 do 6 najzanimljivijih uvida o timovima (uspon, pad forme, iznenađenja, specijalnosti, novajlije).
+- Ako ti za neki uvid treba više konteksta (kako je tim igrao prošle sezone, ko je najbolji u nekoj kategoriji),
+  pozovi odgovarajući alat. Koristi alate samo kad ti zaista nešto dodaju.
+- Ništa ne računaj sam; koristi brojeve iz metrika i rezultata alata.
+- Kad završiš, napiši kratke beleške: za svaki uvid tim, obrazac i jednu rečenicu obrazloženja."""
+
+
+EXTRACT_SYSTEM = """Iz beleški analitičara izdvoj uvide u zadatom formatu.
+Ne dodaj ništa čega nema u beleškama. Naziv tima piši tačno kao u podacima."""

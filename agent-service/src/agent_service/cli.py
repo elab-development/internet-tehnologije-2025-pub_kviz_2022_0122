@@ -16,6 +16,11 @@ from .llm import get_model
 
 
 def ispisi(p: dict) -> None:
+    print(f"Alati koje je analitičar pozvao: {p['tool_calls'] or 'nijedan'}")
+    print("Uvidi:")
+    for u in p["insights"]:
+        print(f"  [{u['vaznost']}] {u['tim']} – {u['tip']}: {u['opis']}")
+    print()
     print(p["general_report"] or "(još nema izveštaja)")
     for tim, tekst in p["team_reports"].items():
         print(f"\n### Izveštaj za tim {tim}\n{tekst}")
