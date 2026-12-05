@@ -23,3 +23,21 @@ LIMITER = InMemoryRateLimiter(
 def get_model():
     return init_chat_model(os.getenv("AGENT_MODEL", DEFAULT_MODEL),
                            timeout=60, max_retries=2, rate_limiter=LIMITER)
+
+
+class FakeQuizModel:
+    """Lažni model za probu skripti bez trošenja kvote (uv run ... --fake).
+    'Piše' izveštaj tako što prepiše prve redove podataka — brojevi su zato uvek tačni."""
+
+    def bind_tools(self, tools):
+        return self
+
+    def with_structured_output(self, schema):
+        raise NotImplementedError("lažni model ne pravi strukturu → graf koristi rezervni put")
+
+    def invoke(self, poruke):
+        from langchain_core.messages import AIMessage
+        if "analitičar Srpske" in str(poruke[0].content):
+            return AIMessage("Beleške: obrasci su navedeni u metrikama.")
+        podaci = str(poruke[1].content).splitlines()
+        return AIMessage("# Izveštaj\n" + "\n".join(podaci[:4]))

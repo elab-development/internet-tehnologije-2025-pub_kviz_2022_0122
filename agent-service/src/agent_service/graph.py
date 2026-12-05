@@ -87,6 +87,34 @@ def insights_from_flags(metrics: dict) -> list[dict]:
     return uvidi[:6]
 
 
+def report_sources(metrics: dict, insights: list[dict] | None, general_report: str,
+                   team_reports: dict[str, str]) -> dict[str, tuple[str, str, str]]:
+    """Za svaki tekst: (sistemska poruka, ono što je model video, sam tekst)."""
+    parovi = {"general": (GENERAL_REPORT_SYSTEM, event_view(metrics, insights), general_report)}
+    for t, tekst in team_reports.items():
+        parovi[t] = (TEAM_REPORT_SYSTEM, team_view(metrics, t, insights), tekst)
+    return parovi
+
+
+def find_problems(metrics: dict, insights: list[dict] | None, general_report: str,
+                  team_reports: dict[str, str], tool_results: list[str]) -> dict[str, list[str]]:
+    """Provera svih izveštaja (bez modela). Isto pravilo koristi i čvor check i evaluacija.
+    Broj mora postojati u onome što je model video ili u rezultatima alata; opšti izveštaj mora da pomene pobednika."""
+    pobednik = metrics["event"]["winner"]
+    greske = {}
+    for kljuc, (_, izvor, tekst) in report_sources(metrics, insights, general_report, team_reports).items():
+        problemi = [f"broj {b} ne postoji u podacima" for b in fact_check(tekst, izvor, *tool_results)]
+        if kljuc == "general" and pobednik.lower() not in tekst.lower():
+            problemi.append(f"nije pomenut pobednik kola ({pobednik})")
+        if problemi:
+            greske[kljuc] = problemi
+    return greske
+
+
+def tool_results(state: dict) -> list[str]:
+    return [m.content for m in state.get("messages", []) if m.type == "tool"]
+
+
 def build_graph(client, model, checkpointer=None, *,
                 with_fact_check: bool = True, parallel: bool = True, with_review: bool = True):
     """Sklapa graf. client = izvor podataka, model = LLM, checkpointer = gde se čuva stanje.
@@ -179,27 +207,11 @@ def build_graph(client, model, checkpointer=None, *,
         return {}
 
     # ---------- provera i prepravka ----------
-    def izvori(state: AgentState) -> dict[str, tuple[str, str, str]]:
-        """Za svaki tekst: (sistemska poruka, ono što je model video, sam tekst)."""
-        m, uv = state["metrics"], state.get("insights")
-        parovi = {"general": (GENERAL_REPORT_SYSTEM, event_view(m, uv), state["general_report"])}
-        for t, tekst in state.get("team_reports", {}).items():
-            parovi[t] = (TEAM_REPORT_SYSTEM, team_view(m, t, uv), tekst)
-        return parovi
-
     @timed("check")
     def check(state: AgentState) -> dict:
-        """Bez modela. Svaki izveštaj se proverava naspram onoga što je njegov poziv modela video
-        + rezultata alata analitičara (i to su pravi podaci). Opšti izveštaj mora da pomene pobednika."""
-        rezultati_alata = [m.content for m in state.get("messages", []) if m.type == "tool"]
-        pobednik = state["metrics"]["event"]["winner"]
-        greske = {}
-        for kljuc, (_, izvor, tekst) in izvori(state).items():
-            problemi = [f"broj {b} ne postoji u podacima" for b in fact_check(tekst, izvor, *rezultati_alata)]
-            if kljuc == "general" and pobednik.lower() not in tekst.lower():
-                problemi.append(f"nije pomenut pobednik kola ({pobednik})")
-            if problemi:
-                greske[kljuc] = problemi
+        """Bez modela: svaki izveštaj naspram onoga što je njegov poziv modela video + rezultata alata."""
+        greske = find_problems(state["metrics"], state.get("insights"), state["general_report"],
+                               state.get("team_reports", {}), tool_results(state))
         return {"errors": greske, "issue_log": [sum(len(p) for p in greske.values())]}
 
     def route_after_check(state: AgentState) -> str:
@@ -210,7 +222,8 @@ def build_graph(client, model, checkpointer=None, *,
     @timed("rewrite")
     def rewrite(state: AgentState) -> dict:
         """Prepravka zbog GREŠAKA — samo tekstovi koji imaju probleme."""
-        sve = izvori(state)
+        sve = report_sources(state["metrics"], state.get("insights"), state["general_report"],
+                             state.get("team_reports", {}))
         izmene = {"retries": state["retries"] + 1}
         for kljuc, problemi in state["errors"].items():
             sistem, izvor, tekst = sve[kljuc]
@@ -314,13 +327,13 @@ def sqlite_checkpointer(path=CHECKPOINT_DB) -> SqliteSaver:
 
 
 # ---------- pokretanje spolja (CLI, evaluacija, kasnije FastAPI) ----------
-def _config(event_key: str) -> dict:
-    return {"configurable": {"thread_id": event_key}}      # jedno kolo = jedan "predmet"
+def _config(thread_id: str, **extra) -> dict:
+    return {"configurable": {"thread_id": thread_id}, **extra}
 
 
-def run_payload(graph, event_key: str) -> dict:
+def run_payload(graph, event_key: str, thread_id: str | None = None) -> dict:
     """Trenutno stanje predmeta u obliku pogodnom za ispis ili HTTP odgovor."""
-    stanje = graph.get_state(_config(event_key))
+    stanje = graph.get_state(_config(thread_id or event_key))
     v = stanje.values
     return {
         "event_key": event_key,
@@ -330,6 +343,8 @@ def run_payload(graph, event_key: str) -> dict:
         "team_reports": v.get("team_reports", {}),
         "insights": v.get("insights", []),
         "errors": v.get("errors", {}),
+        "metrics": v.get("metrics", {}),
+        "tool_results": tool_results(v),
         "stats": {
             "retries": v.get("retries", 0),
             "tool_calls": [p["name"] for m in v.get("messages", []) for p in (getattr(m, "tool_calls", None) or [])],
@@ -340,9 +355,10 @@ def run_payload(graph, event_key: str) -> dict:
     }
 
 
-def start_run(graph, event_key: str) -> dict:
-    graph.invoke({"event_key": event_key}, _config(event_key))
-    return run_payload(graph, event_key)
+def start_run(graph, event_key: str, thread_id: str | None = None, **config_extra) -> dict:
+    """thread_id = "broj predmeta" (podrazumevano: ključ kola). config_extra npr. callbacks=[...]."""
+    graph.invoke({"event_key": event_key}, _config(thread_id or event_key, **config_extra))
+    return run_payload(graph, event_key, thread_id)
 
 
 def resume_run(graph, event_key: str, akcija: str, komentar: str = "") -> dict:
