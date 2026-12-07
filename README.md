@@ -52,30 +52,63 @@ Ova komanda pokreće dva servisa:
 
 Aplikacija će biti dostupna na `http://localhost:3000`.
 
-### Lokalno pokretanje (bez Dockera)
+### Lokalno pokretanje (sa AI agentom)
 
-1. Instaliraj zavisnosti:
+**Potrebno:** Node.js 20+, PostgreSQL, Python 3.12+ i [uv](https://docs.astral.sh/uv/getting-started/installation/).
+
+**1. Besplatan API ključ za model**
+
+Otvori [aistudio.google.com/apikey](https://aistudio.google.com/apikey), prijavi se Google nalogom i klikni **Create API key**. Kartica nije potrebna, koristi se besplatni nivo modela Gemini.
+
+**2. Aplikacija**
+
+U root folderu napravi `.env` (baza mora da postoji, npr. `createdb pubquiz`):
+
+```env
+DATABASE_URL=postgresql://postgres:postgres@localhost:5432/pubquiz
+JWT_SECRET=neki-string
+NEXTAUTH_SECRET=neki-string
+NEXTAUTH_URL=http://localhost:3000
+AGENT_SERVICE_URL=http://127.0.0.1:8000
+AGENT_SERVICE_KEY=tajni-kljuc
+```
 
 ```bash
 npm install
-```
-
-2. Kreiraj `.env` fajl u root direktorijumu i popuni neophodne promenljive (pogledaj sekciju [Environment promenljive](#-environment-promenljive)).
-
-3. Pokreni migracije i seed baze:
-
-```bash
 npm run db:migrate
 npm run db:seed
 ```
 
-4. Pokreni razvojni server:
+**3. Agent**
 
-```bash
-npm run dev
+U folderu `agent-service/` napravi `.env`:
+
+```env
+GOOGLE_API_KEY=kljuc-iz-koraka-1
+DATA_SOURCE=http
+APP_BASE_URL=http://127.0.0.1:3000
+SERVICE_KEY=tajni-kljuc
 ```
 
-Aplikacija će biti dostupna na `http://localhost:3000`.
+`SERVICE_KEY` mora biti isti kao `AGENT_SERVICE_KEY` iz koraka 2.
+
+```bash
+cd agent-service
+uv sync
+```
+
+**4. Pokretanje (dva terminala)**
+
+```bash
+npm run dev                                                     # terminal 1, iz root foldera
+cd agent-service && uv run uvicorn agent_service.api:app --port 8000   # terminal 2
+```
+
+**5. Provera**
+
+Otvori `http://localhost:3000`, prijavi se kao `organizator@example.com` (lozinka `admin`), otvori neko odigrano kolo i klikni **Generiši analizu**. Obrada traje oko pola minuta, a nacrt zatim čeka odobrenje.
+
+Bez API ključa agent se može probati sa lažnim modelom: dodaj `AGENT_LLM=fake` u `agent-service/.env`.
 
 ---
 
@@ -93,6 +126,10 @@ NEXTAUTH_URL=http://localhost:3000
 
 # JWT
 JWT_SECRET=tvoj_jwt_tajni_kljuc
+
+# AI agent
+AGENT_SERVICE_URL=http://127.0.0.1:8000
+AGENT_SERVICE_KEY=zajednicki_kljuc   # isti kao SERVICE_KEY u agent-service/.env
 ```
 
 ## Struktura projekta
@@ -107,7 +144,11 @@ JWT_SECRET=tvoj_jwt_tajni_kljuc
 │   │   ├── events/        # Stranice takmičenja i događaja
 │   │   └── ...            # Ostale stranice aplikacije
 │   ├── components/        # Višekratno upotrebljive React komponente
-│   └── db/                # Drizzle ORM konfiguracija i šeme
+│   ├── db/                # Drizzle ORM konfiguracija i šeme
+│   └── lib/               # Sesija, komunikacija sa agentom, izveštaji
+├── agent-service/         # Python servis sa AI agentom (LangGraph, FastAPI)
+├── drizzle/               # SQL migracije
+├── tests/                 # Unit i integracioni testovi
 ├── docker-compose.yml
 ├── drizzle.config.ts
 ├── next.config.ts
@@ -139,6 +180,13 @@ JWT_SECRET=tvoj_jwt_tajni_kljuc
 ### Rang lista
 - Prikaz rang liste svih timova u okviru odabranog takmičenja i sezone
 - Vizualizacija podataka putem Recharts grafikona
+
+### AI analiza kola
+- Organizator pokreće analizu odigranog kola iz aplikacije
+- Agentski servis računa metrike, upoređuje rezultate sa prethodnim kolima i piše opšti izveštaj i izveštaje za timove
+- Organizator pregleda nacrt i odobrava ga, traži izmenu uz komentar ili ga odbija
+- Objavljeni opšti izveštaj vidljiv je na stranici kola, a izveštaj tima samo članovima tog tima
+- Detalji o pokretanju agenta nalaze se u `agent-service/README.md`
 
 ### API dokumentacija
 - Swagger UI dostupan na `/api-docs`

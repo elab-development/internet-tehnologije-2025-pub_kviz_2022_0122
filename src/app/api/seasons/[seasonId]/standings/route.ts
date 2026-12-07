@@ -41,36 +41,28 @@ export async function GET(
     const { seasonId: seasonIdStr } = await params;
     const seasonIdREQ = parseInt(seasonIdStr);
 
+    // uslovi su u JOIN-u da bi timovi bez rezultata ostali u tabeli sa 0 poena
     const results = await db
       .select({
-        totalPoints: sum(eventResults.points),
-        teamId: eventResults.teamId,
+        totalPoints: sql<number>`coalesce(sum(${eventResults.points}), 0)::int`,
+        teamId: teams.id,
         teamName: teams.name,
       })
       .from(teams)
-      .leftJoin(eventResults, eq(eventResults.teamId, teams.id))
-      .leftJoin(events, eq(eventResults.eventId, events.id))
-      .where(eq(events.seasonId, seasonIdREQ))
-      .groupBy(eventResults.teamId, teams.name)
-      .orderBy(desc(sum(eventResults.points)));
-
-    //   const leagueSubquery = db
-    //   .select({ leagueId: seasons.leagueId })
-    //   .from(seasons)
-    //   .where(eq(seasons.id, seasonIdREQ));
-    
-    //   const resultsWith0 = await db
-    //   .select({
-    //     totalPoints: sql`0`,
-    //     teamId: teams.id,
-    //     teamName: teams.name,
-    //   })
-    //   .from(teams)
-    //   .leftJoin(eventResults, eq(teams.id, eventResults.teamId))
-    //   .where(and(
-    //   eq(teams.leagueId, leagueSubquery),
-    //   isNull(eventResults.teamId)
-    // ));
+      .innerJoin(
+        seasons,
+        and(eq(seasons.leagueId, teams.leagueId), eq(seasons.id, seasonIdREQ)),
+      )
+      .leftJoin(events, eq(events.seasonId, seasons.id))
+      .leftJoin(
+        eventResults,
+        and(
+          eq(eventResults.eventId, events.id),
+          eq(eventResults.teamId, teams.id),
+        ),
+      )
+      .groupBy(teams.id, teams.name)
+      .orderBy(desc(sql`coalesce(sum(${eventResults.points}), 0)`), asc(teams.name));
 
     return NextResponse.json(results, { status: 200 });
   } catch (error) {

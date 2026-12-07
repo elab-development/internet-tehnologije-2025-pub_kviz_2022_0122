@@ -6,6 +6,7 @@ import type { TeamPoints } from "@/constants/types";
 import EventHeader from "@/components/events/EventHeader";
 import UpcomingEventSection from "@/components/events/UpcomingEventSection";
 import PastEventDetails from "@/components/events/PastEventDetails";
+import EventAnalysis from "@/components/events/EventAnalysis";
 
 interface SpecificEventPageProps {
   eventId: string;
@@ -85,11 +86,14 @@ export default function SpecificEventPage({
         )}
 
         {!isUpcoming && (
-          <PastEventDetails
-            eventId={eventId}
-            teams={teams}
-            onTeamsUpdated={setTeams}
-          />
+          <>
+            <PastEventDetails
+              eventId={eventId}
+              teams={teams}
+              onTeamsUpdated={setTeams}
+            />
+            <EventAnalysis eventId={eventId} hasResults={teams.length > 0} />
+          </>
         )}
       </div>
     </section>

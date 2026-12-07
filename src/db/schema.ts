@@ -7,6 +7,8 @@ import {
   pgEnum,
   integer,
   boolean,
+  jsonb,
+  unique,
 } from "drizzle-orm/pg-core";
 
 export const userRoleEnum = pgEnum("user_role", [
@@ -106,3 +108,64 @@ export const teamJoinRequests = pgTable(
     pk: primaryKey({ columns: [t.teamId, t.userId] }),
   }),
 );
+
+// Runde kola i poeni timova po rundama (event_results.points ostaje ukupan zbir)
+
+export const eventRounds = pgTable(
+  "event_rounds",
+  {
+    id: serial("id").primaryKey(),
+    eventId: integer("event_id")
+      .notNull()
+      .references(() => events.id, { onDelete: "cascade" }),
+    roundNumber: integer("round_number").notNull(),
+    category: varchar("category", { length: 100 }).notNull(),
+    maxPoints: integer("max_points").notNull().default(10),
+  },
+  (t) => ({
+    uniqueRound: unique().on(t.eventId, t.roundNumber),
+  }),
+);
+
+export const roundResults = pgTable(
+  "round_results",
+  {
+    id: serial("id").primaryKey(),
+    roundId: integer("round_id")
+      .notNull()
+      .references(() => eventRounds.id, { onDelete: "cascade" }),
+    teamId: integer("team_id")
+      .notNull()
+      .references(() => teams.id),
+    points: integer("points").notNull(),
+  },
+  (t) => ({
+    uniqueTeamRound: unique().on(t.roundId, t.teamId),
+  }),
+);
+
+// Izveštaji koje generiše AI agent
+
+export const reportTypeEnum = pgEnum("report_type", ["GENERAL", "TEAM"]);
+export const reportStatusEnum = pgEnum("report_status", [
+  "PENDING_REVIEW",
+  "PUBLISHED",
+  "REJECTED",
+]);
+
+export const reports = pgTable("reports", {
+  id: serial("id").primaryKey(),
+  eventId: integer("event_id")
+    .notNull()
+    .references(() => events.id, { onDelete: "cascade" }),
+  // null za opšti izveštaj kola
+  teamId: integer("team_id").references(() => teams.id),
+  type: reportTypeEnum("type").notNull(),
+  content: text("content").notNull(),
+  metrics: jsonb("metrics"),
+  status: reportStatusEnum("status").notNull().default("PENDING_REVIEW"),
+  threadId: varchar("thread_id", { length: 100 }).notNull(),
+  reviewerComment: text("reviewer_comment"),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+  publishedAt: timestamp("published_at"),
+});

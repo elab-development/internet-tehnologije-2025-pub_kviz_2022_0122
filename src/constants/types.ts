@@ -74,3 +74,54 @@ export type EventItem = {
   theme?: string;
   price: number;
 };
+
+// AI analiza kola
+
+export type ReportItem = {
+  id: number;
+  eventId: number;
+  teamId: number | null;
+  teamName: string | null;
+  type: "GENERAL" | "TEAM";
+  content: string;
+  status: "PENDING_REVIEW" | "PUBLISHED" | "REJECTED";
+  publishedAt: string | null;
+};
+
+export type AnalysisInsight = {
+  team: string;
+  type: string;
+  statement: string;
+};
+
+export type AnalysisIssue = {
+  report: string;
+  kind: string;
+  number: string | null;
+  message: string;
+};
+
+export type ReportGroup = {
+  general: ReportItem;
+  teams: ReportItem[];
+  meta: {
+    insights: AnalysisInsight[];
+    issues: AnalysisIssue[];
+    stats: { retries: number; review_round: number; tool_calls: string[] };
+  } | null;
+};
+
+export type EventReports = {
+  published: ReportGroup | null;
+  pending: ReportGroup | null;
+  canManage: boolean;
+};
+
+export type TeamReportItem = {
+  id: number;
+  eventId: number;
+  eventName: string;
+  eventDate: string;
+  content: string;
+  publishedAt: string | null;
+};

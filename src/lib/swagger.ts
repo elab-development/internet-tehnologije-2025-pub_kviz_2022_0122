@@ -24,9 +24,17 @@ const options: swaggerJsdoc.Options = {
       { name: "Events", description: "Upravljanje događajima" },
       { name: "Leagues", description: "Upravljanje ligama" },
       { name: "Join Requests", description: "Zahtevi za pridruživanje timu" },
+      { name: "Analysis", description: "AI analiza kola i izveštaji" },
+      { name: "Internal", description: "Interne rute za agent-servis (X-Service-Key)" },
     ],
     components: {
       securitySchemes: {
+        serviceKey: {
+          type: "apiKey",
+          in: "header",
+          name: "X-Service-Key",
+          description: "Zajednički ključ monolita i agent-servisa",
+        },
         cookieAuth: {
           type: "apiKey",
           in: "cookie",

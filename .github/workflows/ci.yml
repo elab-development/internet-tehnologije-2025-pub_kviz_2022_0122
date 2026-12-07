@@ -58,3 +58,22 @@ jobs:
 
       - name: Run unit/integration tests
         run: npm run test
+
+  agent-service:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: agent-service
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@v4
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v5
+
+      - name: Install dependencies
+        run: uv sync
+
+      # Testovi koriste lažni model — ne treba API ključ ni mreža ka LLM-u
+      - name: Run agent tests
+        run: uv run pytest -q

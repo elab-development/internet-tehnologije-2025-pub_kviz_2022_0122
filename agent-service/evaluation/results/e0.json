@@ -1,0 +1,113 @@
+{
+ "po_tipu": {
+  "RISING": {
+   "tacno": 3,
+   "lazno_pozitivno": 2,
+   "propusteno": 5
+  },
+  "FORM_DROP": {
+   "tacno": 2,
+   "lazno_pozitivno": 0,
+   "propusteno": 1
+  },
+  "SURPRISE_POS": {
+   "tacno": 1,
+   "lazno_pozitivno": 0,
+   "propusteno": 0
+  },
+  "SURPRISE_NEG": {
+   "tacno": 0,
+   "lazno_pozitivno": 1,
+   "propusteno": 0
+  },
+  "SPECIALIST": {
+   "tacno": 11,
+   "lazno_pozitivno": 0,
+   "propusteno": 1
+  },
+  "WEAK_CATEGORY": {
+   "tacno": 10,
+   "lazno_pozitivno": 0,
+   "propusteno": 2
+  },
+  "NEWCOMER": {
+   "tacno": 1,
+   "lazno_pozitivno": 0,
+   "propusteno": 0
+  }
+ },
+ "greske": [
+  {
+   "kolo": "S1K4",
+   "tim": "T4",
+   "tip": "WEAK_CATEGORY",
+   "greska": "propušteno"
+  },
+  {
+   "kolo": "S1K6",
+   "tim": "T2",
+   "tip": "RISING",
+   "greska": "lažno pozitivno"
+  },
+  {
+   "kolo": "S2K1",
+   "tim": "T2",
+   "tip": "RISING",
+   "greska": "propušteno"
+  },
+  {
+   "kolo": "S2K2",
+   "tim": "T2",
+   "tip": "RISING",
+   "greska": "propušteno"
+  },
+  {
+   "kolo": "S2K3",
+   "tim": "T4",
+   "tip": "WEAK_CATEGORY",
+   "greska": "propušteno"
+  },
+  {
+   "kolo": "S2K3",
+   "tim": "T2",
+   "tip": "RISING",
+   "greska": "propušteno"
+  },
+  {
+   "kolo": "S2K3",
+   "tim": "T4",
+   "tip": "SPECIALIST",
+   "greska": "propušteno"
+  },
+  {
+   "kolo": "S2K4",
+   "tim": "T2",
+   "tip": "RISING",
+   "greska": "propušteno"
+  },
+  {
+   "kolo": "S2K5",
+   "tim": "T5",
+   "tip": "RISING",
+   "greska": "lažno pozitivno"
+  },
+  {
+   "kolo": "S2K6",
+   "tim": "T3",
+   "tip": "SURPRISE_NEG",
+   "greska": "lažno pozitivno"
+  },
+  {
+   "kolo": "S2K6",
+   "tim": "T3",
+   "tip": "FORM_DROP",
+   "greska": "propušteno"
+  },
+  {
+   "kolo": "S2K7",
+   "tim": "T2",
+   "tip": "RISING",
+   "greska": "propušteno"
+  }
+ ]
+}
