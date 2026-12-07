@@ -1,31 +1,27 @@
-"""Deterministički sloj: sve brojeve i obrasce računa Python, a ne LLM.
+"""Deterministički proračun metrika i oznaka obrazaca za jedno kolo.
 
-Ulaz:  rezultat DataClient.get_event_data(...)
-Izlaz: rečnik metrika koji ide u State grafa (polje "metrics")
-Pokretanje za pregled:  uv run python -m agent_service.metrics S2K5
+Pokretanje: uv run python -m agent_service.metrics S2K5
 """
 
 from statistics import mean, median
 
-# Pragovi za oznake (heuristike — namerno jednostavne i objašnjive)
-RISING_SLOPE = 1.5      # uspon: trend >= +1.5 poena po kolu
-FORM_DROP = 6.0         # pad forme: poslednja 3 kola bar 6 poena ispod ranijih
-SURPRISE = 10.0         # iznenađenje: kolo bar 10 poena iznad/ispod proseka tima
-SPECIALIST_MIN = 8.5    # specijalista: prosek u kategoriji >= 8.5 ...
-WEAK_MAX = 4.0          # slaba kategorija: prosek u kategoriji <= 4.0 ...
-CATEGORY_GAP = 2.0      # ... i bar 2 poena odstupanja od proseka tima
+RISING_SLOPE = 1.5      # poena po kolu
+FORM_DROP = 6.0         # poslednja 3 kola naspram ranijih
+SURPRISE = 10.0         # odstupanje od proseka tima
+SPECIALIST_MIN = 8.5
+WEAK_MAX = 4.0
+CATEGORY_GAP = 2.0      # razlika od proseka tima
 
 
 def slope(values: list[float]) -> float:
-    """Trend: medijana nagiba između svih parova kola (Theil–Sen).
-    Otporna je na jedno ekstremno kolo, za razliku od obične linearne regresije."""
+    """Theil–Sen nagib: medijana nagiba između svih parova kola."""
     pairs = [(values[j] - values[i]) / (j - i) for i in range(len(values)) for j in range(i + 1, len(values))]
     return median(pairs) if pairs else 0.0
 
 
 def team_metrics(team: str, totals: list[int], rounds: list[list[int]],
                  categories: list[str], returning: set[str]) -> dict:
-    """Metrike jednog tima. totals/rounds su sva kola sezone do ovog, poslednje = trenutno."""
+    """Metrike jednog tima; poslednji element u totals/rounds je tekuće kolo."""
     current = totals[-1]
     earlier = totals[:-1]
     season_avg = round(mean(earlier), 2) if earlier else None
@@ -69,10 +65,9 @@ def team_metrics(team: str, totals: list[int], rounds: list[list[int]],
 
 
 def compute_metrics(data: dict) -> dict:
-    """Metrike celog kola: opšti podaci o kolu + metrike svakog tima koji je igrao."""
+    """Metrike kola i svakog tima koji je igrao."""
     ev, cats = data["event"], data["categories"]
 
-    # serije po timu kroz sezonu (do ovog kola)
     totals, rounds = {}, {}
     for e in data["history"]:
         for r in e["results"]:

@@ -1,4 +1,4 @@
-"""Pravljenje modela na jednom mestu: promena modela = promena jedne linije (ili AGENT_MODEL u .env)."""
+"""Konfiguracija jezičkog modela."""
 
 import os
 
@@ -10,9 +10,7 @@ load_dotenv()
 
 DEFAULT_MODEL = "google_genai:gemini-3.5-flash-lite"
 
-# Ograničavač zahteva (preuzeto iz referentnog rešenja): besplatni nivo ima limit po minutu.
-# Dozvoljava nalet od 5 zahteva odjednom (paralelni izveštaji), pa najviše 1 na 5 s.
-# Posledica za merenje: paralelizam ubrzava manje nego što bi mogao (vidi poglavlje 5).
+# besplatni nivo ima limit po minutu: nalet od 5 zahteva, zatim jedan na 5 s
 LIMITER = InMemoryRateLimiter(
     requests_per_second=float(os.getenv("AGENT_RPS", "0.2")),
     check_every_n_seconds=0.1,
@@ -26,8 +24,7 @@ def get_model():
 
 
 class FakeQuizModel:
-    """Lažni model za probu skripti bez trošenja kvote (uv run ... --fake).
-    'Piše' izveštaj tako što prepiše prve redove podataka — brojevi su zato uvek tačni."""
+    """Lažni model za pokretanje bez API ključa; izveštaj sastavlja od prvih redova podataka."""
 
     def bind_tools(self, tools):
         return self

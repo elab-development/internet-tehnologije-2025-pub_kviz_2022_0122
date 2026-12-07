@@ -1,19 +1,16 @@
-"""Evaluacija agenta — poglavlje 5 rada.
+"""Evaluacija agenta.
 
-    uv run python -m evaluation.run_eval e0                # deterministički sloj, bez modela (odmah, besplatno)
-    uv run python -m evaluation.run_eval e1 e3 e4 --fake   # proba skripte lažnim modelom (bez kvote)
-    uv run python -m evaluation.run_eval e1 e3 e4          # pravi model: 30 pokretanja, ~270 zahteva
-    uv run python -m evaluation.summarize                  # tabele iz sačuvanih pokretanja
+    uv run python -m evaluation.run_eval e0
+    uv run python -m evaluation.run_eval e1 e3 e4 [--fake]
+    uv run python -m evaluation.summarize
 
-Eksperimenti:
-  E0  Oznake iz compute_metrics naspram ground truth-a (preciznost i odziv), bez modela.
-  E1  Tačnost brojeva u izveštajima SA i BEZ provere (10 kola × 2 varijante).
-  E2  Uvidi modela naspram ground truth-a — računa se iz pokretanja E1, bez novih poziva.
-  E3  Konzistentnost: isto kolo 5 puta, koliko se uvidi poklapaju.
-  E4  Brzina: paralelno (Send) naspram sekvencijalnog pisanja (paralelna pokretanja se uzimaju iz E1).
+E0  oznake metrika naspram ground truth-a
+E1  tačnost brojeva sa proverom i bez nje
+E2  uvidi modela naspram ground truth-a (iz pokretanja E1)
+E3  konzistentnost: isto kolo pet puta
+E4  paralelno naspram sekvencijalnog pisanja izveštaja
 
-Svako pokretanje se odmah dopisuje u results/runs.jsonl. Ako se prekine (kvota, 503),
-ista komanda nastavlja — već urađena pokretanja se preskaču.
+Pokretanja se upisuju u results/runs.jsonl; prekinuta evaluacija se nastavlja istom komandom.
 """
 
 import argparse
@@ -54,7 +51,7 @@ class BrojacTokena(BaseCallbackHandler):
 
 
 def jedno_pokretanje(client, model, kolo: str, *, provera: bool, paralelno: bool) -> dict:
-    """Ceo graf bez čoveka (with_review=False) nad jednim kolom; vraća sve što evaluaciji treba."""
+    """Jedno pokretanje grafa bez ljudskog pregleda."""
     graf = build_graph(client, model, InMemorySaver(),
                        with_fact_check=provera, parallel=paralelno, with_review=False)
     brojac = BrojacTokena()
@@ -62,7 +59,7 @@ def jedno_pokretanje(client, model, kolo: str, *, provera: bool, paralelno: bool
     p = start_run(graf, kolo, thread_id=f"eval-{kolo}", callbacks=[brojac])
     sekundi = time.perf_counter() - pocetak
 
-    # Konačni tekstovi proveravaju se ISTIM pravilom kao u grafu — i kad je provera u grafu bila isključena
+    # isto pravilo kao u grafu, i kada je provera u grafu isključena
     problemi = find_problems(p["metrics"], p["insights"], p["general_report"], p["team_reports"], p["tool_results"])
     nepotkrepljeni = sum(1 for lista in problemi.values() for x in lista if x.startswith("broj "))
     ukupno = len(extract_numbers(p["general_report"])) + sum(len(extract_numbers(t)) for t in p["team_reports"].values())
@@ -83,7 +80,7 @@ def jedno_pokretanje(client, model, kolo: str, *, provera: bool, paralelno: bool
 
 
 class Zapisnik:
-    """Dopisuje svako pokretanje u runs.jsonl i preskače već urađena (nastavak posle prekida)."""
+    """Upisuje pokretanja u runs.jsonl i preskače već urađena."""
 
     def __init__(self, putanja: Path):
         self.putanja = putanja
@@ -107,7 +104,7 @@ class Zapisnik:
 
 
 def e0(izlaz: Path) -> None:
-    """Bez modela: oznake iz compute_metrics naspram ground truth-a, za svih 16 kola."""
+    """Oznake iz compute_metrics naspram ground truth-a za svih 16 kola."""
     league, gt = ucitaj()
     client = FileDataClient()
     po_tipu = {t: {"tacno": 0, "lazno_pozitivno": 0, "propusteno": 0} for t in TIPOVI}

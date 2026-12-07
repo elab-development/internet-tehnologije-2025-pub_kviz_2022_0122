@@ -1,8 +1,4 @@
-"""Alati analitičara. Model sam odlučuje DA LI i KADA da ih pozove (ReAct petlja u grafu).
-
-Alati se prave za svako pokretanje (make_tools), jer zavise od kola koje se analizira.
-Model vidi samo ime, docstring i argumente — zato su opisi pisani za model.
-"""
+"""Alati analitičara. Opisi alata (docstring) su namenjeni modelu."""
 
 from statistics import mean
 

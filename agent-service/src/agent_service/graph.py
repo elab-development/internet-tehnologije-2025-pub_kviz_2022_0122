@@ -1,17 +1,8 @@
 """LangGraph graf agenta za analitiku kola.
 
-    START → load_data → compute_metrics → analyst_agent ⇄ run_tools        (ReAct, najviše MAX_TOOL_ROUNDS)
-          → extract_insights                                              (structured output, + rezervni put)
-          → [write_general_report | write_team_report × N (Send)] → collect   (paralelno, čeka sve)
-          → check ⇄ rewrite                                               (provera činjenica, najviše MAX_RETRIES)
-          → review ⏸ (interrupt) → odobri → finalize → END
-                                 → izmeni → revise → check ...
-                                 → odbij  → END
-
-Prekidači u build_graph (za eksperimente u poglavlju 5):
-    with_fact_check=False  → bez provere i prepravki
-    parallel=False         → izveštaji timova jedan za drugim (poređenje brzine)
-    with_review=False      → bez čoveka: posle provere odmah finalize
+load_data → compute_metrics → analyst_agent ⇄ run_tools → extract_insights
+→ write_general_report + write_team_report × N → collect → check ⇄ rewrite
+→ review (interrupt) → finalize | revise | END
 """
 
 import operator
@@ -20,7 +11,8 @@ import time
 from functools import wraps
 from typing import Annotated, TypedDict
 
-from langchain_core.messages import AnyMessage, HumanMessage, RemoveMessage, SystemMessage
+from langchain_core.messages import AnyMessage, HumanMessage, RemoveMessage, SystemMessage, ToolMessage
+from langchain_core.runnables import RunnableConfig
 from langgraph.checkpoint.sqlite import SqliteSaver
 from langgraph.graph import END, START, StateGraph
 from langgraph.graph.message import REMOVE_ALL_MESSAGES, add_messages
@@ -36,37 +28,37 @@ from .tools import make_tools
 from .views import FLAG_OPIS, event_view, team_view
 
 MAX_RETRIES = 2
-MAX_TOOL_ROUNDS = 3                                   # najviše 3 kruga poziva alata
-CHECKPOINT_DB = FIXTURES.parent / "checkpoints.db"     # agent-service/checkpoints.db
-LLM_RETRY = RetryPolicy(max_attempts=3)                 # 503/429 na besplatnom nivou → pokušaj ponovo
+MAX_TOOL_ROUNDS = 3
+CHECKPOINT_DB = FIXTURES.parent / "checkpoints.db"
+LLM_RETRY = RetryPolicy(max_attempts=3)
 
 
 def merge_reports(staro: dict | None, novo: dict | None) -> dict:
-    """Reducer za izveštaje timova: paralelne grane vraćaju {tim: tekst}, ovde se spajaju u jedan rečnik.
-    Kasniji tekst za isti tim (prepravka) zamenjuje raniji."""
+    """Spaja izveštaje timova koje vraćaju paralelne grane."""
     return {**(staro or {}), **(novo or {})}
 
 
 class AgentState(TypedDict, total=False):
-    event_key: str          # ulaz: koje kolo analiziramo, npr. "S2K5"
-    data: dict              # sirovi podaci iz DataClient-a
-    metrics: dict           # izračunate metrike
-    messages: Annotated[list[AnyMessage], add_messages]      # razgovor analitičara sa alatima (ReAct)
-    insights: list[dict]    # strukturisani uvidi analitičara (šema Uvid)
-    insights_source: str    # "llm" ili "fallback" (uvidi napravljeni iz oznaka metrika)
-    general_report: str     # opšti izveštaj kola (Markdown)
-    team_reports: Annotated[dict[str, str], merge_reports]   # {"T4": "tekst za Team Priboj", ...}
-    errors: dict[str, list[str]]   # {"general" ili ključ tima: [opisi problema]}; prazno = sve tačno
-    issue_log: Annotated[list[int], operator.add]   # broj problema posle SVAKE provere → vidi se da li petlja konvergira
-    retries: int            # koliko puta je izveštaj prepravljan zbog grešaka
-    decision: str           # odluka organizatora: "odobri" | "izmeni" | "odbij"
-    comment: str            # komentar organizatora uz "izmeni"
-    status: str             # "PENDING_REVIEW" | "PUBLISHED" | "REJECTED"
-    timings: Annotated[list[dict], operator.add]    # trajanje svakog čvora, za merenje u poglavlju 5
+    event_key: str
+    data: dict
+    metrics: dict
+    messages: Annotated[list[AnyMessage], add_messages]
+    insights: list[dict]
+    insights_source: str  # "llm" ili "fallback"
+    general_report: str
+    team_reports: Annotated[dict[str, str], merge_reports]
+    errors: dict[str, list[str]]
+    issue_log: Annotated[list[int], operator.add]
+    retries: int
+    decision: str  # "odobri" | "izmeni" | "odbij"
+    comment: str
+    status: str  # "PENDING_REVIEW" | "PUBLISHED" | "REJECTED"
+    published: dict
+    timings: Annotated[list[dict], operator.add]
 
 
 def timed(ime: str):
-    """Dekorator: meri koliko je čvor trajao i dopisuje to u stanje (polje timings)."""
+    """Beleži trajanje čvora u polje timings."""
     def omotac(fn):
         @wraps(fn)
         def cvor(*args, **kwargs):
@@ -79,7 +71,7 @@ def timed(ime: str):
 
 
 def insights_from_flags(metrics: dict) -> list[dict]:
-    """Rezervni put: ako model ne vrati ispravne uvide, pravimo ih direktno iz oznaka metrika."""
+    """Rezervni uvidi iz oznaka metrika, kada model ne vrati ispravnu strukturu."""
     uvidi = []
     for t in metrics["teams"].values():
         for f in t["flags"]:
@@ -89,7 +81,7 @@ def insights_from_flags(metrics: dict) -> list[dict]:
 
 def report_sources(metrics: dict, insights: list[dict] | None, general_report: str,
                    team_reports: dict[str, str]) -> dict[str, tuple[str, str, str]]:
-    """Za svaki tekst: (sistemska poruka, ono što je model video, sam tekst)."""
+    """Za svaki izveštaj vraća (sistemska poruka, ulaz modela, tekst)."""
     parovi = {"general": (GENERAL_REPORT_SYSTEM, event_view(metrics, insights), general_report)}
     for t, tekst in team_reports.items():
         parovi[t] = (TEAM_REPORT_SYSTEM, team_view(metrics, t, insights), tekst)
@@ -98,8 +90,7 @@ def report_sources(metrics: dict, insights: list[dict] | None, general_report: s
 
 def find_problems(metrics: dict, insights: list[dict] | None, general_report: str,
                   team_reports: dict[str, str], tool_results: list[str]) -> dict[str, list[str]]:
-    """Provera svih izveštaja (bez modela). Isto pravilo koristi i čvor check i evaluacija.
-    Broj mora postojati u onome što je model video ili u rezultatima alata; opšti izveštaj mora da pomene pobednika."""
+    """Proverava da li su brojevi iz izveštaja prisutni u ulazu modela i da li je pomenut pobednik."""
     pobednik = metrics["event"]["winner"]
     greske = {}
     for kljuc, (_, izvor, tekst) in report_sources(metrics, insights, general_report, team_reports).items():
@@ -117,12 +108,10 @@ def tool_results(state: dict) -> list[str]:
 
 def build_graph(client, model, checkpointer=None, *,
                 with_fact_check: bool = True, parallel: bool = True, with_review: bool = True):
-    """Sklapa graf. client = izvor podataka, model = LLM, checkpointer = gde se čuva stanje.
-    Sve se PROSLEĐUJE spolja, pa u testovima dajemo lažni model, fajl i privremenu bazu."""
+    """Sklapa graf. Izvor podataka, model i checkpointer se prosleđuju spolja."""
 
     posle_nacrta = "review" if with_review else "finalize"
 
-    # ---------- podaci i metrike (bez modela) ----------
     @timed("load_data")
     def load_data(state: AgentState) -> dict:
         return {"data": client.get_event_data(state["event_key"])}
@@ -132,24 +121,30 @@ def build_graph(client, model, checkpointer=None, *,
         metrics = compute_metrics(state["data"])
         return {
             "metrics": metrics,
-            # nov razgovor za analitičara (RemoveMessage briše eventualni stari iz istog predmeta)
+            # pri ponovnom pokretanju istog thread-a briše se prethodni razgovor
             "messages": [RemoveMessage(id=REMOVE_ALL_MESSAGES),
                          SystemMessage(ANALYST_SYSTEM), HumanMessage(event_view(metrics))],
         }
 
-    # ---------- analitičar (ReAct) ----------
     @timed("analyst_agent")
     def analyst_agent(state: AgentState) -> dict:
-        """Model čita metrike i SAM odlučuje: pozovi alat ili napiši beleške."""
         alati = make_tools(client, state["data"])
         odgovor = model.bind_tools(alati).invoke(state["messages"])
         return {"messages": [odgovor]}
 
     @timed("run_tools")
     def run_tools(state: AgentState) -> dict:
-        """Izvršava alate koje je model tražio (isto kao for petlja iz v2/v3)."""
         alati = {t.name: t for t in make_tools(client, state["data"])}
-        return {"messages": [alati[p["name"]].invoke(p) for p in state["messages"][-1].tool_calls]}
+        rezultati = []
+        for p in state["messages"][-1].tool_calls:
+            if p["name"] in alati:
+                rezultati.append(alati[p["name"]].invoke(p))
+            else:
+                # nepostojeći alat: modelu se vraća greška umesto da graf padne
+                rezultati.append(ToolMessage(
+                    content=f"Greška: alat '{p['name']}' ne postoji. Dostupni alati: {sorted(alati)}.",
+                    tool_call_id=p["id"], status="error"))
+        return {"messages": rezultati}
 
     def route_after_analyst(state: AgentState) -> str:
         krugova = sum(1 for m in state["messages"] if getattr(m, "tool_calls", None))
@@ -159,8 +154,6 @@ def build_graph(client, model, checkpointer=None, *,
 
     @timed("extract_insights")
     def extract_insights(state: AgentState) -> dict:
-        """Structured output: beleške analitičara → lista Uvid objekata.
-        Ako model ne vrati ispravnu strukturu, koristi se rezervni put (oznake iz metrika)."""
         imena = {t["name"] for t in state["metrics"]["teams"].values()}
         try:
             analiza = model.with_structured_output(Analiza).invoke([
@@ -175,7 +168,6 @@ def build_graph(client, model, checkpointer=None, *,
             return {"insights": uvidi, "insights_source": "llm"}
         return {"insights": insights_from_flags(state["metrics"]), "insights_source": "fallback"}
 
-    # ---------- pisanje izveštaja ----------
     def napisi(sistem: str, podaci: str) -> str:
         return model.invoke([SystemMessage(sistem), HumanMessage(podaci)]).text
 
@@ -185,31 +177,25 @@ def build_graph(client, model, checkpointer=None, *,
                 "retries": 0}
 
     def fan_out(state: AgentState) -> list[Send]:
-        """Dinamička ivica: po jedan zadatak write_team_report za SVAKI tim koji je igrao."""
         return [Send("write_team_report",
                      {"team_key": t, "metrics": state["metrics"], "insights": state.get("insights", [])})
                 for t in state["metrics"]["teams"]]
 
     @timed("write_team_report")
     def write_team_report(zadatak: dict) -> dict:
-        """Jedna paralelna kopija: dobija SAMO svoj zadatak iz Send-a, ne ceo State."""
         tekst = napisi(TEAM_REPORT_SYSTEM, team_view(zadatak["metrics"], zadatak["team_key"], zadatak["insights"]))
         return {"team_reports": {zadatak["team_key"]: tekst}}
 
     @timed("write_team_reports_seq")
     def write_team_reports_seq(state: AgentState) -> dict:
-        """Isti posao, ali jedan tim za drugim — postoji samo za poređenje brzine (parallel=False)."""
         m, uv = state["metrics"], state.get("insights", [])
         return {"team_reports": {t: napisi(TEAM_REPORT_SYSTEM, team_view(m, t, uv)) for t in m["teams"]}}
 
     def collect(state: AgentState) -> dict:
-        """Tačka spajanja: izvršava se tek kad su GOTOVI opšti izveštaj i svi izveštaji timova."""
         return {}
 
-    # ---------- provera i prepravka ----------
     @timed("check")
     def check(state: AgentState) -> dict:
-        """Bez modela: svaki izveštaj naspram onoga što je njegov poziv modela video + rezultata alata."""
         greske = find_problems(state["metrics"], state.get("insights"), state["general_report"],
                                state.get("team_reports", {}), tool_results(state))
         return {"errors": greske, "issue_log": [sum(len(p) for p in greske.values())]}
@@ -217,11 +203,10 @@ def build_graph(client, model, checkpointer=None, *,
     def route_after_check(state: AgentState) -> str:
         if state["errors"] and state["retries"] < MAX_RETRIES:
             return "rewrite"
-        return posle_nacrta        # tačno, ili su pokušaji potrošeni → odlučuje čovek (ili finalize)
+        return posle_nacrta
 
     @timed("rewrite")
     def rewrite(state: AgentState) -> dict:
-        """Prepravka zbog GREŠAKA — samo tekstovi koji imaju probleme."""
         sve = report_sources(state["metrics"], state.get("insights"), state["general_report"],
                              state.get("team_reports", {}))
         izmene = {"retries": state["retries"] + 1}
@@ -238,10 +223,8 @@ def build_graph(client, model, checkpointer=None, *,
                 izmene.setdefault("team_reports", {})[kljuc] = odgovor.text
         return izmene
 
-    # ---------- čovek u toku ----------
     def review(state: AgentState) -> dict:
-        """Pauza: graf staje i čeka odluku organizatora.
-        PAŽNJA: pri nastavku se ovaj čvor izvršava ISPOČETKA — iznad interrupt() ništa sa sporednim efektom."""
+        # pri nastavku se čvor izvršava ispočetka, pa pre interrupt() ne sme biti sporednih efekata
         odluka = interrupt({
             "general_report": state["general_report"],
             "team_reports": state.get("team_reports", {}),
@@ -256,7 +239,6 @@ def build_graph(client, model, checkpointer=None, *,
 
     @timed("revise")
     def revise(state: AgentState) -> dict:
-        """Prepravka po KOMENTARU organizatora. Posle nje ide ponovo provera brojeva."""
         odgovor = model.invoke([
             SystemMessage(GENERAL_REPORT_SYSTEM),
             HumanMessage(event_view(state["metrics"], state.get("insights"))),
@@ -272,11 +254,11 @@ def build_graph(client, model, checkpointer=None, *,
         return END
 
     @timed("finalize")
-    def finalize(state: AgentState) -> dict:
-        """Odobreno. (Integracija: ovde agent poziva aplikaciju da objavi izveštaje.)"""
-        return {"status": "PUBLISHED"}
+    def finalize(state: AgentState, config: RunnableConfig) -> dict:
+        odgovor = client.publish_reports(state["event_key"], config["configurable"]["thread_id"],
+                                         state["general_report"], state.get("team_reports", {}))
+        return {"status": "PUBLISHED", "published": odgovor}
 
-    # ---------- sklapanje grafa ----------
     builder = StateGraph(AgentState)
     builder.add_node("load_data", load_data)
     builder.add_node("compute_metrics", compute)
@@ -291,13 +273,13 @@ def build_graph(client, model, checkpointer=None, *,
     builder.add_edge("load_data", "compute_metrics")
     builder.add_edge("compute_metrics", "analyst_agent")
     builder.add_conditional_edges("analyst_agent", route_after_analyst, ["run_tools", "extract_insights"])
-    builder.add_edge("run_tools", "analyst_agent")                                # ReAct petlja
+    builder.add_edge("run_tools", "analyst_agent")
     builder.add_edge("extract_insights", "write_general_report")
 
     if parallel:
         builder.add_node("write_team_report", write_team_report, retry_policy=LLM_RETRY)
         builder.add_conditional_edges("extract_insights", fan_out, ["write_team_report"])
-        builder.add_edge(["write_general_report", "write_team_report"], "collect")   # čekaj SVE grane
+        builder.add_edge(["write_general_report", "write_team_report"], "collect")
     else:
         builder.add_node("write_team_reports_seq", write_team_reports_seq, retry_policy=LLM_RETRY)
         builder.add_edge("write_general_report", "write_team_reports_seq")
@@ -308,7 +290,8 @@ def build_graph(client, model, checkpointer=None, *,
         builder.add_node("rewrite", rewrite, retry_policy=LLM_RETRY)
         builder.add_edge("collect", "check")
         builder.add_conditional_edges("check", route_after_check, ["rewrite", posle_nacrta])
-        builder.add_edge("rewrite", "check")      # NE nazad u pisanje: ivica "čekaj sve" ne bi okinula ponovo
+        # nazad na proveru, ne na pisanje: ivica koja čeka sve grane ne bi se ponovo aktivirala
+        builder.add_edge("rewrite", "check")
     else:
         builder.add_edge("collect", posle_nacrta)
 
@@ -326,17 +309,18 @@ def sqlite_checkpointer(path=CHECKPOINT_DB) -> SqliteSaver:
     return SqliteSaver(sqlite3.connect(str(path), check_same_thread=False))
 
 
-# ---------- pokretanje spolja (CLI, evaluacija, kasnije FastAPI) ----------
 def _config(thread_id: str, **extra) -> dict:
     return {"configurable": {"thread_id": thread_id}, **extra}
 
 
-def run_payload(graph, event_key: str, thread_id: str | None = None) -> dict:
-    """Trenutno stanje predmeta u obliku pogodnom za ispis ili HTTP odgovor."""
-    stanje = graph.get_state(_config(thread_id or event_key))
+def run_payload(graph, thread_id: str) -> dict:
+    stanje = graph.get_state(_config(thread_id))
     v = stanje.values
+    if not v:
+        raise KeyError(thread_id)
     return {
-        "event_key": event_key,
+        "thread_id": thread_id,
+        "event_key": v.get("event_key"),
         "waiting_for_review": "review" in stanje.next,
         "status": v.get("status", "PENDING_REVIEW" if stanje.next else None),
         "general_report": v.get("general_report"),
@@ -356,17 +340,17 @@ def run_payload(graph, event_key: str, thread_id: str | None = None) -> dict:
 
 
 def start_run(graph, event_key: str, thread_id: str | None = None, **config_extra) -> dict:
-    """thread_id = "broj predmeta" (podrazumevano: ključ kola). config_extra npr. callbacks=[...]."""
-    graph.invoke({"event_key": event_key}, _config(thread_id or event_key, **config_extra))
-    return run_payload(graph, event_key, thread_id)
+    thread_id = thread_id or event_key
+    graph.invoke({"event_key": event_key}, _config(thread_id, **config_extra))
+    return run_payload(graph, thread_id)
 
 
-def resume_run(graph, event_key: str, akcija: str, komentar: str = "") -> dict:
-    graph.invoke(Command(resume={"akcija": akcija, "komentar": komentar}), _config(event_key))
-    return run_payload(graph, event_key)
+def resume_run(graph, thread_id: str, akcija: str, komentar: str = "") -> dict:
+    graph.invoke(Command(resume={"akcija": akcija, "komentar": komentar}), _config(thread_id))
+    return run_payload(graph, thread_id)
 
 
-def retry_run(graph, event_key: str) -> dict:
-    """Nastavak posle greške (npr. 503): ponavlja samo čvor koji je pao."""
-    graph.invoke(None, _config(event_key))
-    return run_payload(graph, event_key)
+def retry_run(graph, thread_id: str) -> dict:
+    """Nastavlja izvršavanje od čvora koji je pao."""
+    graph.invoke(None, _config(thread_id))
+    return run_payload(graph, thread_id)

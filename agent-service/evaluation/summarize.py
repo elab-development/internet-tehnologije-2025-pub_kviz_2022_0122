@@ -1,8 +1,4 @@
-"""Tabele za poglavlje 5 iz sačuvanih pokretanja (results/runs.jsonl i results/e0.json).
-
-    uv run python -m evaluation.summarize          # → results/summary.md
-    uv run python -m evaluation.summarize --fake   # → results-fake/summary.md
-"""
+"""Pravi results/summary.md iz sačuvanih pokretanja evaluacije."""
 
 import json
 import sys
@@ -25,7 +21,7 @@ def main() -> None:
         if (izlaz / "runs.jsonl").exists() else []
     md = ["# Rezultati evaluacije", ""]
 
-    # ---------- E0 ----------
+    # E0
     if (izlaz / "e0.json").exists():
         e0 = json.loads((izlaz / "e0.json").read_text(encoding="utf-8"))["po_tipu"]
         md += ["## E0 — deterministički sloj (oznake metrika naspram ground truth-a)", "",
@@ -39,7 +35,7 @@ def main() -> None:
     def grupa(eksp, var):
         return [x for x in runs if x["eksperiment"] == eksp and x["varijanta"] == var]
 
-    # ---------- E1 ----------
+    # E1
     md += ["## E1 — tačnost brojeva u izveštajima", "",
            "| Varijanta | Pokretanja | Brojeva | Nepotkrepljenih | Tačnost | Pokretanja sa prepravkom | Prosečno s | Poziva modela | Ulaznih tokena | Izlaznih tokena |",
            "|---|---|---|---|---|---|---|---|---|---|"]
@@ -55,7 +51,7 @@ def main() -> None:
                   f"{round(mean(x['ulazni_tokeni'] for x in g))} | {round(mean(x['izlazni_tokeni'] for x in g))} |")
     md.append("")
 
-    # ---------- E2 ----------
+    # E2
     e1_sve = grupa("e1", "sa_proverom") + grupa("e1", "bez_provere")
     if e1_sve:
         pogodjeno = uvida = ocek = 0
@@ -74,7 +70,7 @@ def main() -> None:
                f"- izvor uvida: model {izvori.get('llm', 0)}, rezervni put {izvori.get('fallback', 0)}",
                f"- pozivi alata analitičara: {alati} u {len(e1_sve)} pokretanja", ""]
 
-    # ---------- E3 ----------
+    # E3
     e3 = grupa("e3", "ponavljanje")
     if e3:
         skupovi = [{(u["tim"], u["tip"]) for u in x["uvidi"]} for x in e3]
@@ -84,7 +80,7 @@ def main() -> None:
                f"- prosečno poklapanje uvida (Žakarov indeks): {prosecni_jaccard(skupovi)}",
                f"- uvidi prisutni u SVIM ponavljanjima: {sorted(u_svima)}", ""]
 
-    # ---------- E4 ----------
+    # E4
     par = {x["kolo"]: x for x in grupa("e1", "sa_proverom") if x["kolo"] in E4_KOLA}
     sek = {x["kolo"]: x for x in grupa("e4", "sekvencijalno")}
     zajednicka = sorted(set(par) & set(sek))

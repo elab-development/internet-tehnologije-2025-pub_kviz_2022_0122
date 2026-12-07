@@ -1,4 +1,4 @@
-"""Pydantic šeme za strukturisan izlaz modela (structured output)."""
+"""Šeme za strukturisani izlaz modela."""
 
 from typing import Literal
 

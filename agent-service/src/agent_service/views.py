@@ -1,8 +1,4 @@
-"""Pogledi (views): od velikog rečnika metrika pravimo kratak, čitljiv tekst koji vidi model.
-
-Model ne dobija ceo State, nego samo ono što mu treba za zadatak:
-manje tokena, jasniji ulaz, manje prilike za grešku.
-"""
+"""Tekstualni prikaz metrika koji se šalje modelu."""
 
 FLAG_OPIS = {
     "RISING": "u usponu",
@@ -16,7 +12,7 @@ FLAG_OPIS = {
 
 
 def event_view(metrics: dict, insights: list[dict] | None = None) -> str:
-    """Tekstualni pregled celog kola za opšti izveštaj (i, ako postoje, uvidi analitičara)."""
+    """Pregled kola za opšti izveštaj."""
     e = metrics["event"]
     linije = [
         f"Kolo: {e['name']} (sezona {e['season']}, kolo {e['number']})",
@@ -43,7 +39,7 @@ def event_view(metrics: dict, insights: list[dict] | None = None) -> str:
 
 
 def team_view(metrics: dict, team_key: str, insights: list[dict] | None = None) -> str:
-    """Pregled JEDNOG tima za njegov lični izveštaj — model ne vidi ostale timove."""
+    """Pregled jednog tima za njegov izveštaj."""
     e = metrics["event"]
     t = metrics["teams"][team_key]
     linije = [

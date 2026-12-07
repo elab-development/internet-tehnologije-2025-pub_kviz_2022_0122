@@ -1,4 +1,4 @@
-"""Zajedničko za evaluaciju: očekivani obrasci (ground truth) po kolu i poređenje skupova."""
+"""Pomoćne funkcije za evaluaciju."""
 
 import json
 from itertools import combinations
@@ -15,9 +15,7 @@ def ucitaj():
 
 
 def ocekivano(gt: list[dict], event: dict) -> set[tuple[str, str]]:
-    """Koji (tim, obrazac) parovi su NAMERNO ugrađeni i važe za ovo kolo.
-    Obrasci vezani za kola (uspon, pad, iznenađenje, novajlija) važe u navedenim kolima;
-    kategorije (specijalista, slaba kategorija) važe od 3. kola, kad ima dovoljno podataka."""
+    """Parovi (tim, obrazac) koji su ugrađeni i važe za dato kolo; kategorije važe od 3. kola."""
     igrali = {r["team"] for r in event["results"]}
     exp = set()
     for p in gt:

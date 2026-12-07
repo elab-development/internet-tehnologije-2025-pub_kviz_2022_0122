@@ -1,4 +1,4 @@
-"""Sistemske poruke (uputstva modelu) na jednom mestu, odvojeno od logike grafa."""
+"""Sistemske poruke i uputstva za model."""
 
 GENERAL_REPORT_SYSTEM = """Ti si novinar Srpske Pab Kviz Lige i pišeš kratak izveštaj o odigranom kolu za sajt lige.
 
