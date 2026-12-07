@@ -122,8 +122,7 @@ export default function PastEventDetails({
                 </label>
                 <input
                   type="number"
-                  min="1"
-                  max={teams.length}
+                  min="0"
                   value={results[team.teamId] || ""}
                   onChange={(e) =>
                     setResults({

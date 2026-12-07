@@ -8,6 +8,7 @@ import TeamJoinRequest from "@/components/teams/TeamJoinRequest";
 import AllTeams from "@/components/teams/AllTeams";
 import MyTeam from "@/components/teams/MyTeam";
 import TeamStats from "@/components/teams/TeamStats";
+import TeamReports from "@/components/teams/TeamReports";
 
 export default function Team({ teamId }: { teamId: string }) {
   const { user, status, refresh } = useAuth();
@@ -61,6 +62,8 @@ export default function Team({ teamId }: { teamId: string }) {
         </div>
 
         {teamData?.id && <TeamStats teamId={teamData.id} />}
+
+        {teamData?.id && <TeamReports teamId={teamData.id} />}
 
         <AllTeams />
       </div>
