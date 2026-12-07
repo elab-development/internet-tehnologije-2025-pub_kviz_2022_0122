@@ -28,11 +28,11 @@ def test_novajlija_ne_igra_prvu_sezonu():
 def test_obrasci_postoje_u_podacima():
     league, _ = generate()
     zoki = zbirovi(league, "T2", "S2")
-    assert sum(zoki[-3:]) / 3 > sum(zoki[:3]) / 3 + 5            # uspon
+    assert sum(zoki[-3:]) / 3 > sum(zoki[:3]) / 3 + 5
     maxbet = zbirovi(league, "T3", "S2")
-    assert sum(maxbet[-3:]) / 3 < sum(maxbet[:5]) / 5 - 5        # pad forme
+    assert sum(maxbet[-3:]) / 3 < sum(maxbet[:5]) / 5 - 5
     cacak = zbirovi(league, "T5", "S2")
-    assert cacak[4] == max(cacak) and cacak[4] > 35              # iznenađenje u 5. kolu
+    assert cacak[4] == max(cacak) and cacak[4] > 35
     sport = [r["points"][3] for ev in league["events"] for r in ev["results"] if r["team"] == "T4"]
     muzika = [r["points"][4] for ev in league["events"] for r in ev["results"] if r["team"] == "T4"]
-    assert sum(sport) / len(sport) > sum(muzika) / len(muzika) + 5  # specijalista / slaba kategorija
+    assert sum(sport) / len(sport) > sum(muzika) / len(muzika) + 5

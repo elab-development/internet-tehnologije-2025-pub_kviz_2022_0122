@@ -11,7 +11,7 @@ def oznake(kolo, tim):
 def test_trend():
     assert slope([30, 32, 34, 36]) == 2
     assert slope([40, 40, 40]) == 0
-    assert slope([30, 31, 32, 60, 34]) == 1      # jedno ekstremno kolo ne kvari trend
+    assert slope([30, 31, 32, 60, 34]) == 1
 
 
 def test_rang_i_zbir():

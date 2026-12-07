@@ -13,18 +13,16 @@ TIM_OK = "Solidno veče za vaš tim."
 
 
 class LazniModel:
-    """Lažni model koji bira odgovor po SADRŽAJU poruka, a ne po redosledu poziva.
-    Potrebno je jer se izveštaji timova pišu paralelno, pa redosled poziva nije unapred poznat."""
+    """Lažni model koji bira odgovor po sadržaju poruka, jer se izveštaji timova pišu paralelno."""
 
     def __init__(self, opsti=(TACNO,), tim=lambda tekst: TIM_OK, izmena="# Kolo (kraće)\nMaxbet premium partner evrolige, 46.",
                  alati=()):
-        self.opsti = list(opsti)        # redom: prva verzija, pa prepravke opšteg izveštaja
-        self.tim = tim                  # funkcija: tekst poruke → izveštaj tima
-        self.izmena = izmena            # odgovor na komentar urednika
-        self.alati = list(alati)        # redom: pozivi alata koje "analitičar" traži pre beleški
+        self.opsti = list(opsti)
+        self.tim = tim
+        self.izmena = izmena
+        self.alati = list(alati)
         self.pozivi_tim = 0
 
-    # analitičar: bind_tools/with_structured_output kao kod pravog modela
     def bind_tools(self, tools):
         return self
 
@@ -57,7 +55,7 @@ def graf(model=None, checkpointer=None, **prekidaci):
     return build_graph(FileDataClient(), model or LazniModel(), checkpointer or InMemorySaver(), **prekidaci)
 
 
-# ---------- S6: paralelni izveštaji timova ----------
+# paralelni izveštaji timova
 def test_svaki_tim_dobija_izvestaj():
     model = LazniModel()
     p = start_run(graf(model), "S2K5")
@@ -74,14 +72,14 @@ def test_odsutan_tim_ne_dobija_izvestaj():
 def test_greska_u_izvestaju_tima_se_prepravlja():
     def tim(ulaz):
         if "Team Priboj" in ulaz and "Provera je našla" not in ulaz:
-            return "Osvojili ste 99 poena."          # pogrešno samo u prvoj verziji za Priboj
+            return "Osvojili ste 99 poena."
         return TIM_OK
     p = start_run(graf(LazniModel(tim=tim)), "S2K5")
     assert p["stats"]["retries"] == 1 and p["errors"] == {}
     assert "99" not in p["team_reports"]["T4"]
 
 
-# ---------- S4: provera opšteg izveštaja ----------
+# provera činjenica
 def test_tacan_izvestaj_ide_na_pregled_bez_prepravke():
     p = start_run(graf(), "S2K5")
     assert p["status"] == "PENDING_REVIEW" and p["errors"] == {} and p["stats"]["retries"] == 0
@@ -90,7 +88,7 @@ def test_tacan_izvestaj_ide_na_pregled_bez_prepravke():
 def test_pogresan_broj_vodi_u_prepravku():
     p = start_run(graf(LazniModel(opsti=[POGRESNO, TACNO])), "S2K5")
     assert p["stats"]["retries"] == 1 and p["errors"] == {}
-    assert p["stats"]["issue_log"] == [1, 0]                 # 1 problem, pa posle prepravke 0
+    assert p["stats"]["issue_log"] == [1, 0]
     assert "46" in p["general_report"]
 
 
@@ -100,7 +98,7 @@ def test_posle_max_pokusaja_odlucuje_covek():
     assert p["stats"]["retries"] == MAX_RETRIES and p["errors"] == {"general": [BROJ_99]}
 
 
-# ---------- S5: pauza i odluka organizatora ----------
+# pregled organizatora
 def test_odobravanje_objavljuje():
     g = graf()
     start_run(g, "S2K5")
@@ -126,13 +124,13 @@ def test_stanje_prezivljava_restart(tmp_path):
     baza = tmp_path / "checkpoints.db"
     start_run(graf(checkpointer=sqlite_checkpointer(baza)), "S2K5")
 
-    # "restart": nov graf, nova konekcija ka istom fajlu, nov model koji ništa ne zna
+    # novi graf i nova konekcija ka istoj bazi, kao posle restarta servisa
     novi = graf(LazniModel(opsti=["NE SME DA SE POZOVE"]), checkpointer=sqlite_checkpointer(baza))
     p = resume_run(novi, "S2K5", "odobri")
     assert p["status"] == "PUBLISHED" and "46" in p["general_report"] and len(p["team_reports"]) == 6
 
 
-# ---------- S7: analitičar sa alatima i structured output ----------
+# analitičar sa alatima
 def test_analiticar_bez_alata_daje_uvide():
     p = start_run(graf(), "S2K5")
     assert p["stats"]["tool_calls"] == []
@@ -151,8 +149,8 @@ def test_analiticar_sam_poziva_alat():
 def test_broj_krugova_alata_je_ogranicen():
     model = LazniModel(alati=[("get_category_ranking", {"category": "Sport"})] * 10)
     p = start_run(graf(model), "S2K5")
-    assert len(p["stats"]["tool_calls"]) == MAX_TOOL_ROUNDS + 1       # 4. zahtev se više ne izvršava
-    assert p["insights"]                                     # graf je ipak nastavio dalje
+    assert len(p["stats"]["tool_calls"]) == MAX_TOOL_ROUNDS + 1
+    assert p["insights"]
 
 
 def test_uvidi_stizu_do_izvestaja_tima():
@@ -164,7 +162,7 @@ def test_uvidi_stizu_do_izvestaja_tima():
     assert any("Team Cacak" in v and "Uvidi analitičara" in v for v in vidjeno)
 
 
-# ---------- dodaci iz referentnog rešenja ----------
+# ostalo
 def test_opsti_izvestaj_mora_da_pomene_pobednika():
     bez_pobednika = "# Kolo\nLepo veče u Sky Caffe."
     p = start_run(graf(LazniModel(opsti=[bez_pobednika, TACNO])), "S2K5")
@@ -202,3 +200,13 @@ def test_sekvencijalno_daje_iste_izvestaje():
     p = start_run(graf(parallel=False), "S2K5")
     assert set(p["team_reports"]) == {"T1", "T2", "T3", "T4", "T5", "T6"}
     assert "write_team_reports_seq" in {t["node"] for t in p["stats"]["timings"]}
+
+
+def test_izmisljen_alat_ne_obara_graf():
+    """Nepostojeći alat ne prekida izvršavanje grafa."""
+    model = LazniModel(alati=[("get_team_ranking", {"category": "Sport"})])
+    g = graf(model)
+    p = start_run(g, "S2K5")
+    assert p["waiting_for_review"] and p["insights"]
+    poruke = g.get_state({"configurable": {"thread_id": "S2K5"}}).values["messages"]
+    assert any(m.type == "tool" and "ne postoji" in m.content for m in poruke)
