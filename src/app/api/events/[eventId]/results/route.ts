@@ -99,17 +99,19 @@ export async function PUT(
       );
     }
 
-    // Delete existing results for this event
-    await db.delete(eventResults).where(eq(eventResults.eventId, eventId));
-
-    // Insert new results
-    for (const result of results) {
-      await db.insert(eventResults).values({
-        eventId: result.eventId,
-        teamId: result.teamId,
-        points: result.points,
-      });
-    }
+    // eventId se uzima iz putanje, ne iz tela zahteva
+    await db.transaction(async (tx) => {
+      await tx.delete(eventResults).where(eq(eventResults.eventId, eventId));
+      if (results.length > 0) {
+        await tx.insert(eventResults).values(
+          results.map((result: { teamId: number; points: number }) => ({
+            eventId,
+            teamId: result.teamId,
+            points: result.points,
+          })),
+        );
+      }
+    });
 
     return NextResponse.json(
       { success: true, message: "Rezultati su uspešno ažurirani" },
